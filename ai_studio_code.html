@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Weekly Budget - บันทึกรายรับรายจ่าย</title>
+    <!-- Tailwind CSS สำหรับ UI -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js สำหรับกราฟ -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Kanit', sans-serif; background-color: #f0f4f8; }
+        .glass-card { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); border-radius: 20px; border: 1px solid rgba(255, 255, 255, 0.2); }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .income-bg { background-color: #d1fae5; color: #065f46; }
+        .expense-bg { background-color: #fee2e2; color: #991b1b; }
+        .gradient-btn { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-md mx-auto">
+        
+        <!-- ส่วนที่ 1: ตั้งค่าโปรไฟล์ (แสดงเฉพาะครั้งแรก) -->
+        <div id="profile-setup" class="glass-card p-6 shadow-xl mb-6">
+            <h2 class="text-2xl font-bold text-center text-indigo-600 mb-4">สร้างโปรไฟล์นักเรียน 🎒</h2>
+            <div class="space-y-4">
+                <input type="text" id="user-name" placeholder="ชื่อ-นามสกุล" class="w-full p-3 border rounded-xl focus:ring-2 focus:ring-indigo-400 outline-none">
+                <input type="text" id="user-grade" placeholder="ชั้นเรียน (เช่น ม.3/1)" class="w-full p-3 border rounded-xl focus:ring-2 focus:ring-indigo-400 outline-none">
+                <input type="number" id="user-goal" placeholder="เป้าหมายเงินออม (บาท)" class="w-full p-3 border rounded-xl focus:ring-2 focus:ring-indigo-400 outline-none">
+                <button onclick="saveProfile()" class="w-full py-3 gradient-btn text-white rounded-xl font-semibold shadow-lg hover:opacity-90 transition">เริ่มใช้งานแอป</button>
+            </div>
+        </div>
+
+        <!-- ส่วนที่ 2: หน้าหลักของแอป (จะแสดงหลังจากมีโปรไฟล์) -->
+        <div id="main-app" class="hidden space-y-6">
+            
+            <!-- การ์ดสรุปโปรไฟล์ -->
+            <div class="glass-card p-5 shadow-lg flex justify-between items-center bg-indigo-50 border-indigo-100">
+                <div>
+                    <h3 id="display-name" class="text-xl font-bold text-indigo-800"></h3>
+                    <p id="display-grade" class="text-sm text-indigo-600"></p>
+                </div>
+                <div class="text-right">
+                    <p class="text-xs text-gray-500">เป้าหมายออม</p>
+                    <p id="display-goal" class="font-bold text-green-600"></p>
+                </div>
+                <button onclick="resetData()" class="text-xs text-red-400 hover:underline">รีเซ็ตข้อมูล</button>
+            </div>
+
+            <!-- ฟอร์มกรอกข้อมูล -->
+            <div class="glass-card p-5 shadow-lg">
+                <div class="flex gap-2 mb-4">
+                    <button onclick="setTransactionType('income')" id="btn-type-income" class="flex-1 py-2 rounded-lg font-bold bg-green-500 text-white">รายรับ</button>
+                    <button onclick="setTransactionType('expense')" id="btn-type-expense" class="flex-1 py-2 rounded-lg font-bold bg-gray-200 text-gray-600">รายจ่าย</button>
+                </div>
+                <div class="space-y-3">
+                    <input type="number" id="amount" placeholder="จำนวนเงิน (บาท)" class="w-full p-3 border rounded-xl outline-none focus:border-indigo-400">
+                    <input type="text" id="note" placeholder="บันทึกช่วยจำ (เช่น ค่าขนม)" class="w-full p-3 border rounded-xl outline-none focus:border-indigo-400">
+                    <button id="submit-btn" onclick="addTransaction()" class="w-full py-3 gradient-btn text-white rounded-xl font-bold">บันทึกรายการ</button>
+                </div>
+            </div>
+
+            <!-- สรุปผลรายสัปดาห์ปัจจุบัน -->
+            <div class="glass-card p-5 shadow-lg bg-white">
+                <h3 class="font-bold mb-3 text-gray-700">สรุปสัปดาห์นี้ ✨</h3>
+                <div class="grid grid-cols-3 gap-2 text-center">
+                    <div class="p-2 bg-green-50 rounded-lg"><p class="text-xs text-green-600">รายรับ</p><p id="sum-income" class="font-bold text-green-700">0</p></div>
+                    <div class="p-2 bg-red-50 rounded-lg"><p class="text-xs text-red-600">รายจ่าย</p><p id="sum-expense" class="font-bold text-red-700">0</p></div>
+                    <div class="p-2 bg-indigo-50 rounded-lg"><p class="text-xs text-indigo-600">คงเหลือ</p><p id="sum-balance" class="font-bold text-indigo-700">0</p></div>
+                </div>
+                <!-- กราฟเปรียบเทียบสัปดาห์ -->
+                <div class="mt-6">
+                    <canvas id="weeklyChart" height="200"></canvas>
+                </div>
+            </div>
+
+            <!-- ส่วนดูย้อนหลัง -->
+            <div class="glass-card p-5 shadow-lg">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="font-bold text-gray-700">ประวัติรายสัปดาห์</h3>
+                    <select id="week-selector" onchange="renderHistory()" class="text-sm p-1 border rounded bg-white shadow-sm"></select>
+                </div>
+                <div id="history-list" class="space-y-3">
+                    <!-- รายการจะมาแสดงตรงนี้ -->
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Script -->
+    <script>
+        let transactions = JSON.parse(localStorage.getItem('transactions')) || [];
+        let profile = JSON.parse(localStorage.getItem('studentProfile')) || null;
+        let currentType = 'income';
+        let editingId = null;
+        let myChart = null;
+
+        // เริ่มต้นแอป
+        window.onload = () => {
+            if (profile) {
+                showApp();
+            }
+        };
+
+        function saveProfile() {
+            const name = document.getElementById('user-name').value;
+            const grade = document.getElementById('user-grade').value;
+            const goal = document.getElementById('user-goal').value;
+
+            if (!name || !grade || !goal) return alert('กรุณากรอกข้อมูลให้ครบถ้วน');
+
+            profile = { name, grade, goal: parseFloat(goal) };
+            localStorage.setItem('studentProfile', JSON.stringify(profile));
+            showApp();
+        }
+
+        function showApp() {
+            document.getElementById('profile-setup').classList.add('hidden');
+            document.getElementById('main-app').classList.remove('hidden');
+            document.getElementById('display-name').innerText = profile.name;
+            document.getElementById('display-grade').innerText = 'ชั้น ' + profile.grade;
+            document.getElementById('display-goal').innerText = profile.goal.toLocaleString() + ' ฿';
+            
+            updateUI();
+        }
+
+        function setTransactionType(type) {
+            currentType = type;
+            const btnIn = document.getElementById('btn-type-income');
+            const btnEx = document.getElementById('btn-type-expense');
+            if (type === 'income') {
+                btnIn.className = 'flex-1 py-2 rounded-lg font-bold bg-green-500 text-white';
+                btnEx.className = 'flex-1 py-2 rounded-lg font-bold bg-gray-200 text-gray-600';
+            } else {
+                btnEx.className = 'flex-1 py-2 rounded-lg font-bold bg-red-500 text-white';
+                btnIn.className = 'flex-1 py-2 rounded-lg font-bold bg-gray-200 text-gray-600';
+            }
+        }
+
+        function getWeekNumber(d) {
+            d = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+            d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
+            var yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+            var weekNo = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+            return weekNo;
+        }
+
+        function addTransaction() {
+            const amount = parseFloat(document.getElementById('amount').value);
+            const note = document.getElementById('note').value;
+            const now = new Date();
+            
+            if (!amount || !note) return alert('กรุณาใส่ข้อมูลให้ครบ');
+
+            // ตรวจสอบเงินเกินรายรับ
+            const currentBalance = calculateBalance();
+            if (currentType === 'expense' && amount > currentBalance && !editingId) {
+                alert('⚠️ คำเตือน: คุณมียอดเงินรายจ่ายเกินเงินคงเหลือที่มีนะ!');
+            }
+
+            if (editingId) {
+                const index = transactions.findIndex(t => t.id === editingId);
+                transactions[index] = { ...transactions[index], amount, note, type: currentType };
+                editingId = null;
+                document.getElementById('submit-btn').innerText = 'บันทึกรายการ';
+            } else {
+                const newTransaction = {
+                    id: Date.now(),
+                    amount,
+                    note,
+                    type: currentType,
+                    date: now.toLocaleDateString('th-TH'),
+                    week: getWeekNumber(now),
+                    fullDate: now
+                };
+                transactions.push(newTransaction);
+            }
+
+            localStorage.setItem('transactions', JSON.stringify(transactions));
+            document.getElementById('amount').value = '';
+            document.getElementById('note').value = '';
+            updateUI();
+        }
+
+        function calculateBalance() {
+            return transactions.reduce((acc, t) => t.type === 'income' ? acc + t.amount : acc - t.amount, 0);
+        }
+
+        function updateUI() {
+            updateSummary();
+            populateWeekSelector();
+            renderHistory();
+            updateChart();
+        }
+
+        function updateSummary() {
+            const currentWeek = getWeekNumber(new Date());
+            const weekData = transactions.filter(t => t.week === currentWeek);
+            
+            const income = weekData.filter(t => t.type === 'income').reduce((a, b) => a + b.amount, 0);
+            const expense = weekData.filter(t => t.type === 'expense').reduce((a, b) => a + b.amount, 0);
+            
+            document.getElementById('sum-income').innerText = income.toLocaleString();
+            document.getElementById('sum-expense').innerText = expense.toLocaleString();
+            document.getElementById('sum-balance').innerText = (income - expense).toLocaleString();
+        }
+
+        function populateWeekSelector() {
+            const selector = document.getElementById('week-selector');
+            const weeks = [...new Set(transactions.map(t => t.week))].sort((a,b) => b-a);
+            
+            const currentVal = selector.value;
+            selector.innerHTML = '';
+            
+            if(weeks.length === 0) {
+                const opt = document.createElement('option');
+                opt.text = "ไม่มีข้อมูล";
+                selector.add(opt);
+                return;
+            }
+
+            weeks.forEach(w => {
+                const opt = document.createElement('option');
+                opt.value = w;
+                opt.text = `สัปดาห์ที่ ${w}`;
+                selector.add(opt);
+            });
+
+            if (currentVal && weeks.includes(parseInt(currentVal))) {
+                selector.value = currentVal;
+            }
+        }
+
+        function renderHistory() {
+            const selector = document.getElementById('week-selector');
+            const selectedWeek = parseInt(selector.value);
+            const historyList = document.getElementById('history-list');
+            historyList.innerHTML = '';
+
+            const filtered = transactions.filter(t => t.week === selectedWeek).reverse();
+
+            filtered.forEach(t => {
+                const div = document.createElement('div');
+                div.className = `flex justify-between items-center p-3 rounded-xl border ${t.type === 'income' ? 'income-bg' : 'expense-bg'}`;
+                div.innerHTML = `
+                    <div class="flex-1">
+                        <p class="font-bold">${t.note}</p>
+                        <p class="text-xs opacity-70">${t.date}</p>
+                    </div>
+                    <div class="text-right flex items-center gap-2">
+                        <span class="font-bold">${t.type === 'income' ? '+' : '-'}${t.amount}</span>
+                        <button onclick="editItem(${t.id})" class="text-blue-500 hover:text-blue-700 text-sm ml-2">✎</button>
+                        <button onclick="deleteItem(${t.id})" class="text-red-500 hover:text-red-700 text-sm">✕</button>
+                    </div>
+                `;
+                historyList.appendChild(div);
+            });
+        }
+
+        function deleteItem(id) {
+            if(confirm('ยืนยันการลบรายการนี้?')) {
+                transactions = transactions.filter(t => t.id !== id);
+                localStorage.setItem('transactions', JSON.stringify(transactions));
+                updateUI();
+            }
+        }
+
+        function editItem(id) {
+            const item = transactions.find(t => t.id === id);
+            document.getElementById('amount').value = item.amount;
+            document.getElementById('note').value = item.note;
+            setTransactionType(item.type);
+            editingId = id;
+            document.getElementById('submit-btn').innerText = 'ตกลงแก้ไข';
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function updateChart() {
+            const ctx = document.getElementById('weeklyChart').getContext('2d');
+            
+            // เตรียมข้อมูล 4 สัปดาห์ล่าสุด
+            const weeks = [...new Set(transactions.map(t => t.week))].sort().slice(-4);
+            const incomeData = weeks.map(w => 
+                transactions.filter(t => t.week === w && t.type === 'income').reduce((a, b) => a + b.amount, 0)
+            );
+            const expenseData = weeks.map(w => 
+                transactions.filter(t => t.week === w && t.type === 'expense').reduce((a, b) => a + b.amount, 0)
+            );
+
+            if (myChart) myChart.destroy();
+
+            myChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: weeks.map(w => 'สัปดาห์ ' + w),
+                    datasets: [
+                        { label: 'รายรับ', data: incomeData, backgroundColor: '#10b981' },
+                        { label: 'รายจ่าย', data: expenseData, backgroundColor: '#ef4444' }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    plugins: { legend: { position: 'bottom' } },
+                    scales: { y: { beginAtZero: true } }
+                }
+            });
+        }
+
+        function resetData() {
+            if(confirm('ต้องการลบข้อมูลทั้งหมดและเริ่มใหม่ใช่ไหม?')) {
+                localStorage.clear();
+                location.reload();
+            }
+        }
+    </script>
+</body>
+</html>
